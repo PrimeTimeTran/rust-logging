@@ -1,7 +1,19 @@
 #![warn(unused)]
 
-use std::io::{self, IsTerminal, Read};
-use std::path::{Path, PathBuf};
+use std::{
+	fmt,
+	io::{self, IsTerminal, Read},
+	path::{Path, PathBuf},
+};
+
+use tracing::Event;
+use tracing_subscriber::{
+	fmt::{
+		FmtContext,
+		format::{FormatEvent, FormatFields, Writer},
+	},
+	registry::LookupSpan,
+};
 
 // ============================================================
 //  0. TERMINAL PRESENTATION
@@ -89,7 +101,7 @@ impl SectionHeader {
 
 		let color = supports_color();
 
-		let cyan = if color { colors::CYAN } else { "" };
+		// let cyan = if color { colors::CYAN } else { "" };
 		let bold = if color { colors::BOLD } else { "" };
 		let dim = if color { colors::DIM } else { "" };
 		let reset = if color { colors::RESET } else { "" };
@@ -97,7 +109,7 @@ impl SectionHeader {
 		let border = format!("+{}+", "-".repeat(inner + 2));
 
 		println!();
-		println!("{cyan}{border}{reset}");
+		println!("{dim}{border}{reset}");
 
 		// Corner labels.
 		let left = &self.left;
@@ -107,32 +119,29 @@ impl SectionHeader {
 
 		let padding = " ".repeat(available);
 
-		println!("{cyan}|{reset} {bold}{left}{reset}{padding}{dim}{right}{reset} {cyan}|{reset}");
+		println!("{dim}|{reset} {bold}{left}{reset}{padding}{dim}{right}{reset} {dim}|{reset}");
 
 		// Title.
 		let title = &self.title;
 		let title_padding = inner.saturating_sub(title.len());
 
 		println!(
-			"{cyan}|{reset} {bold}{title}{reset}{} {cyan}|{reset}",
+			"{dim}|{reset} {bold}{title}{reset}{} {dim}|{reset}",
 			" ".repeat(title_padding)
 		);
 
 		// Additional header rows.
 		if !self.lines.is_empty() {
-			println!("{cyan}|{reset}{} {cyan}|{reset}", " ".repeat(inner + 1));
+			println!("{dim}|{reset}{} {dim}|{reset}", " ".repeat(inner + 1));
 		}
 
 		for line in &self.lines {
 			let padding = inner.saturating_sub(line.len());
 
-			println!(
-				"{cyan}|{reset} {line}{} {cyan}|{reset}",
-				" ".repeat(padding)
-			);
+			println!("{dim}|{reset} {line}{} {dim}|{reset}", " ".repeat(padding));
 		}
 
-		println!("{cyan}{border}{reset}");
+		println!("{dim}{border}{reset}");
 		println!();
 	}
 }
@@ -141,7 +150,7 @@ impl SectionHeader {
 //  2. STANDARD I/O
 // ============================================================
 
-fn demo_io() {
+fn _demo_io() {
 	SectionHeader::new("STANDARD I/O")
 		.corners("INPUT / OUTPUT", "[01]")
 		.line("stdin  = Process input")
@@ -151,7 +160,6 @@ fn demo_io() {
 
 	println!("This message goes to stdout.");
 	eprintln!("This message goes to stderr.");
-
 	println!("Enter input, then press Ctrl+D (macOS/Linux):");
 
 	let mut input = String::new();
@@ -200,29 +208,15 @@ fn demo_colors() {
 //  4. TRACING SUBSCRIBER CONFIGURATION
 // ============================================================
 
-use std::fmt;
-use tracing::Event;
-use tracing_subscriber::{
-	fmt::{
-		FmtContext,
-		format::{FormatEvent, FormatFields, Writer},
-	},
-	registry::LookupSpan,
-};
-
 fn init_tracing() {
-    use tracing_subscriber::EnvFilter;
-
-    let filter =
-        EnvFilter::try_from_default_env()
-            .unwrap_or_else(|_| EnvFilter::new("trace"));
-
-    tracing_subscriber::fmt()
-        .event_format(SourceFormatter)
-        .fmt_fields(tracing_subscriber::fmt::format::DefaultFields::new())
-        .with_env_filter(filter)
-        .with_writer(io::stderr)
-        .init();
+	use tracing_subscriber::EnvFilter;
+	let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("trace"));
+	tracing_subscriber::fmt()
+		.event_format(SourceFormatter)
+		.fmt_fields(tracing_subscriber::fmt::format::DefaultFields::new())
+		.with_env_filter(filter)
+		.with_writer(io::stderr)
+		.init();
 }
 
 struct SourceFormatter;
@@ -295,13 +289,9 @@ fn demo_tracing() {
 		.print();
 
 	tracing::trace!("Detailed execution information");
-
 	tracing::debug!("Configuration loaded");
-
 	tracing::info!("Application initialized");
-
 	tracing::warn!("Optional configuration missing");
-
 	tracing::error!("Example error event");
 
 	// Structured fields.
@@ -364,6 +354,5 @@ fn main() {
 	demo_spans();
 
 	tracing::info!("Demonstration completed");
-
-	demo_io();
+	// demo_io();
 }
