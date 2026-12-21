@@ -1,0 +1,4 @@
+[alias]
+demo = "run -p hello_world"
+demo-logger = "run -p logger_demo"
+demo-estate = "run -p estate_showcase"
