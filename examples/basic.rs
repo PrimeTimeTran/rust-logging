@@ -1,5 +1,4 @@
 #![allow(warnings)]
-#![warn(unused)]
 
 use std::io::{self};
 
@@ -12,7 +11,7 @@ use logger::section_header::SectionHeader;
 use logger::source_formatter::*;
 
 // ============================================================
-//  7. APPLICATION ENTRY POINT
+//  1. APPLICATION ENTRY POINT
 // ============================================================
 
 // cargo run

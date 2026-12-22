@@ -11,7 +11,7 @@ use tracing_subscriber::{
 
 use crate::colors::*;
 use crate::format::{FormatConfig, LevelFormat, SourceFormat, TargetFormat, TimestampFormat};
-use crate::r#function::{supports_stderr_color, *};
+use crate::r#function::resolve_source_path;
 
 struct EventFieldFormatter<'a, 'writer> {
 	writer: &'a mut Writer<'writer>,
@@ -121,6 +121,8 @@ impl tracing::field::Visit for EventFieldFormatter<'_, '_> {
 	}
 }
 
+/// Formats exactly as `config` says. It never looks at the terminal, so set
+/// `config.colors` to whether colours should really be printed.
 pub struct SourceFormatter {
 	config: FormatConfig,
 }
@@ -145,7 +147,7 @@ where
 		use std::fmt::Write as FmtWrite;
 
 		let metadata = event.metadata();
-		let color = self.config.colors && supports_stderr_color();
+		let color = self.config.colors;
 
 		let reset = if color { RESET } else { "" };
 		let dim = if color { DIM } else { "" };
@@ -187,13 +189,16 @@ where
 				}
 				.to_string(),
 			),
-			LevelFormat::Icon => Some(match *metadata.level() {
-				tracing::Level::TRACE => format!("{MAGENTA}👑 TRACE{RESET}"),
-				tracing::Level::DEBUG => format!("{CYAN}🐛 DEBUG{RESET}"),
-				tracing::Level::INFO => format!("{BLUE}ℹ️  INFO {RESET}"),
-				tracing::Level::WARN => format!("{YELLOW}⚠️  WARN {RESET}"),
-				tracing::Level::ERROR => format!("{RED}❌ ERROR{RESET}"),
-			}),
+			LevelFormat::Icon => Some(
+				match *metadata.level() {
+					tracing::Level::TRACE => "👑 TRACE",
+					tracing::Level::DEBUG => "🐛 DEBUG",
+					tracing::Level::INFO => "ℹ️  INFO ",
+					tracing::Level::WARN => "⚠️  WARN ",
+					tracing::Level::ERROR => "❌ ERROR",
+				}
+				.to_string(),
+			),
 			LevelFormat::Padded => Some(format!("{:>5}", metadata.level())),
 			LevelFormat::Standard => Some(metadata.level().to_string()),
 		};
@@ -298,5 +303,104 @@ where
 		event.record(&mut fields);
 
 		writeln!(writer)
+	}
+}
+
+#[cfg(test)]
+mod tests {
+	use std::{
+		io,
+		sync::{Arc, Mutex},
+	};
+
+	use tracing_subscriber::prelude::*;
+
+	use super::*;
+	use crate::preset::FormatPreset;
+
+	#[derive(Clone, Default)]
+	struct Buffer(Arc<Mutex<Vec<u8>>>);
+
+	impl io::Write for Buffer {
+		fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+			self.0.lock().unwrap().write(bytes)
+		}
+		fn flush(&mut self) -> io::Result<()> {
+			Ok(())
+		}
+	}
+
+	/// What `log` prints under `config`.
+	fn printed(config: FormatConfig, log: impl FnOnce()) -> String {
+		let buffer = Buffer::default();
+		let writer = buffer.clone();
+		let printer = tracing_subscriber::fmt::layer()
+			.with_ansi(config.colors)
+			.event_format(SourceFormatter::new(config))
+			.with_writer(move || writer.clone());
+		tracing::subscriber::with_default(tracing_subscriber::registry().with(printer), log);
+		String::from_utf8(buffer.0.lock().unwrap().clone()).unwrap()
+	}
+
+	const PRESETS: [FormatPreset; 5] = [
+		FormatPreset::Compact,
+		FormatPreset::Development,
+		FormatPreset::Icon,
+		FormatPreset::Minimal,
+		FormatPreset::Production,
+	];
+
+	fn every_level() {
+		tracing::trace!(status = "trace", "message");
+		tracing::debug!(status = "debug", "message");
+		tracing::info!(status_code = 200, "message");
+		tracing::warn!(role = "guard", "message");
+		tracing::error!(status = "error", "message");
+	}
+
+	#[test]
+	fn each_preset_prints_its_own_layout() {
+		let path = resolve_source_path(file!()).unwrap();
+		let path = path.display();
+		for preset in PRESETS {
+			let config = FormatConfig {
+				timestamp: TimestampFormat::None, // changes every run
+				colors: false,
+				..preset.into()
+			};
+			// `line!()` must stay on the same line as the log call.
+			let mut line = 0;
+			#[rustfmt::skip]
+			let output = printed(config, || { line = line!(); tracing::info!(status = "success", count = 3, "Server started"); });
+
+			let prefix = match preset {
+				FormatPreset::Compact => format!("I source_formatter.rs:{line}:"),
+				FormatPreset::Development => {
+					format!(" INFO logger::source_formatter::tests: {path}:{line}:")
+				}
+				FormatPreset::Icon => format!("ℹ️  INFO  source_formatter.rs:{line}:"),
+				FormatPreset::Minimal => "INFO".to_owned(),
+				FormatPreset::Production => "INFO logger:".to_owned(),
+			};
+			let expected = format!("{prefix} Server started status=success count=3\n");
+			assert_eq!(output, expected, "{preset:?}");
+		}
+	}
+
+	#[test]
+	fn colours_only_appear_when_asked_for() {
+		for preset in PRESETS {
+			for colors in [true, false] {
+				let config = FormatConfig {
+					colors,
+					..preset.into()
+				};
+				let output = printed(config, every_level);
+				assert_eq!(output.lines().count(), 5, "{preset:?}");
+				for line in output.lines() {
+					assert_eq!(line.contains('\x1b'), colors, "{preset:?}: {line:?}");
+				}
+			}
+		}
 	}
 }

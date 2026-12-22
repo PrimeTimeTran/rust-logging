@@ -138,4 +138,8 @@ pub fn demo_tracing() {
 		target: "estate::database",
 		"Database event"
 	);
+	tracing::trace!(
+		status = "success",
+		"Database event"
+	);
 }

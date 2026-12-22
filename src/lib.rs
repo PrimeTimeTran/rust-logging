@@ -13,6 +13,7 @@ pub mod colors;
 pub mod format;
 pub mod r#function;
 pub mod init;
+pub mod prelude;
 pub mod preset;
 pub mod recorder;
 pub mod repl;

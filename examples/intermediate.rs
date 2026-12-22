@@ -1,5 +1,4 @@
 #![allow(warnings)]
-#![warn(unused)]
 
 use logger::format::*;
 use logger::init::*;
@@ -7,7 +6,7 @@ use logger::preset::*;
 use logger::section_header::SectionHeader;
 
 // ============================================================
-//  APPLICATION ENTRY POINT
+//  1. APPLICATION ENTRY POINT
 // ============================================================
 
 // cargo run --example intermediate -- development

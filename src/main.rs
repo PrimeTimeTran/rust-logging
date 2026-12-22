@@ -4,8 +4,8 @@
 use std::io::{self};
 
 use logger::_demo_colors::*;
-use logger::_demo_spans::*;
 use logger::_demo_io::*;
+use logger::_demo_spans::*;
 use logger::_demo_tracing::*;
 
 use logger::init::*;
