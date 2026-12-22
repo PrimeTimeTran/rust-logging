@@ -28,6 +28,20 @@ impl EventFieldFormatter<'_, '_> {
 		self.first = false;
 		Ok(())
 	}
+	fn http_status_color(&self, code: u16) -> &'static str {
+		if !self.color {
+			return "";
+		}
+
+		match code {
+			100..=199 => CYAN,
+			200..=299 => SUCCESS,
+			300..=399 => BLUE,
+			400..=499 => WARNING,
+			500..=599 => ERROR,
+			_ => "",
+		}
+	}
 }
 
 impl tracing::field::Visit for EventFieldFormatter<'_, '_> {
@@ -81,9 +95,29 @@ impl tracing::field::Visit for EventFieldFormatter<'_, '_> {
 			return;
 		}
 
+		let rendered = format!("{value:?}");
+
+		let semantic_color = if field.name() == "status_code" {
+			rendered
+				.parse::<u16>()
+				.ok()
+				.map(|code| self.http_status_color(code))
+				.unwrap_or("")
+		} else {
+			""
+		};
+
 		let reset = if self.color { RESET } else { "" };
 
-		let _ = write!(self.writer, "{}={:?}{}", field.name(), value, reset,);
+		let _ = write!(
+			self.writer,
+			"{}={}{}{}{}",
+			field.name(),
+			semantic_color,
+			rendered,
+			reset,
+			"",
+		);
 	}
 }
 
@@ -108,6 +142,8 @@ where
 		mut writer: Writer<'_>,
 		event: &Event<'_>,
 	) -> fmt::Result {
+		use std::fmt::Write as FmtWrite;
+
 		let metadata = event.metadata();
 		let color = self.config.colors && supports_stderr_color();
 
@@ -115,35 +151,142 @@ where
 		let dim = if color { DIM } else { "" };
 		let bold = if color { BOLD } else { "" };
 
-		let level_color = if color {
-			match *metadata.level() {
-				tracing::Level::TRACE => TRACE,
-				tracing::Level::DEBUG => DEBUG,
-				tracing::Level::INFO => INFO,
-				tracing::Level::WARN => WARNING,
-				tracing::Level::ERROR => ERROR,
-			}
-		} else {
-			""
+		let mut prefix = Vec::<String>::new();
+
+		// ====================================================
+		// 1. TIMESTAMP
+		// ====================================================
+
+		let now = chrono::Local::now();
+
+		let timestamp = match self.config.timestamp {
+			TimestampFormat::None => None,
+			TimestampFormat::Time => Some(now.format("%H:%M:%S").to_string()),
+			TimestampFormat::DateTime => Some(now.format("%Y-%m-%d %H:%M:%S").to_string()),
+			TimestampFormat::Iso8601 => Some(now.format("%Y-%m-%dT%H:%M:%S%.6f").to_string()),
+			TimestampFormat::UnixMillis => Some(now.timestamp_millis().to_string()),
 		};
 
-		let timestamp = chrono::Local::now().format("%Y-%m-%dT%H:%M:%S%.6f");
+		if let Some(timestamp) = timestamp {
+			prefix.push(format!("{dim}{timestamp}{reset}"));
+		}
 
-		write!(
-			writer,
-			"{dim}{}{reset} {}{:>5}{reset} {dim}{}:{reset} ",
-			timestamp,
-			level_color,
-			metadata.level(),
-			metadata.target(),
-		)?;
+		// ====================================================
+		// 2. LEVEL
+		// ====================================================
 
-		if let (Some(file), Some(line)) = (metadata.file(), metadata.line()) {
-			if let Some(path) = resolve_source_path(file) {
-				write!(writer, "{bold}{}:{}{reset}: ", path.display(), line)?;
+		let level = match self.config.level {
+			LevelFormat::None => None,
+			LevelFormat::Compact => Some(
+				match *metadata.level() {
+					tracing::Level::TRACE => "T",
+					tracing::Level::DEBUG => "D",
+					tracing::Level::INFO => "I",
+					tracing::Level::WARN => "W",
+					tracing::Level::ERROR => "E",
+				}
+				.to_string(),
+			),
+			LevelFormat::Icon => Some(match *metadata.level() {
+				tracing::Level::TRACE => format!("{MAGENTA}👑 TRACE{RESET}"),
+				tracing::Level::DEBUG => format!("{CYAN}🐛 DEBUG{RESET}"),
+				tracing::Level::INFO => format!("{BLUE}ℹ️  INFO {RESET}"),
+				tracing::Level::WARN => format!("{YELLOW}⚠️  WARN {RESET}"),
+				tracing::Level::ERROR => format!("{RED}❌ ERROR{RESET}"),
+			}),
+			LevelFormat::Padded => Some(format!("{:>5}", metadata.level())),
+			LevelFormat::Standard => Some(metadata.level().to_string()),
+		};
+
+		if let Some(level) = level {
+			let level_color = if color {
+				match *metadata.level() {
+					tracing::Level::TRACE => TRACE,
+					tracing::Level::DEBUG => DEBUG,
+					tracing::Level::INFO => INFO,
+					tracing::Level::WARN => WARNING,
+					tracing::Level::ERROR => ERROR,
+				}
 			} else {
-				write!(writer, "{bold}{}:{}{reset}: ", file, line)?;
+				""
+			};
+
+			prefix.push(format!("{level_color}{level}{reset}"));
+		}
+
+		// ====================================================
+		// 3. TARGET
+		// ====================================================
+
+		let target = match self.config.target {
+			TargetFormat::None => None,
+
+			TargetFormat::Short => metadata.target().split("::").next().map(str::to_string),
+
+			TargetFormat::Full => Some(metadata.target().to_string()),
+		};
+
+		if let Some(target) = target {
+			prefix.push(format!("{dim}{target}:{reset}"));
+		}
+
+		// ====================================================
+		// 4. SOURCE LOCATION
+		// ====================================================
+
+		if let Some(file) = metadata.file() {
+			let line = metadata.line();
+
+			let source = match self.config.source {
+				SourceFormat::None => None,
+
+				SourceFormat::File => std::path::Path::new(file)
+					.file_name()
+					.map(|name| name.to_string_lossy().into_owned()),
+
+				SourceFormat::FileLine => std::path::Path::new(file)
+					.file_name()
+					.map(|name| match line {
+						Some(line) => format!("{}:{line}", name.to_string_lossy()),
+						None => name.to_string_lossy().into_owned(),
+					}),
+
+				SourceFormat::Relative => {
+					let path = resolve_source_path(file).unwrap_or_else(|| std::path::PathBuf::from(file));
+
+					let relative = std::env::current_dir()
+						.ok()
+						.and_then(|cwd| path.strip_prefix(cwd).ok())
+						.map(|path| path.to_path_buf())
+						.unwrap_or(path);
+
+					Some(match line {
+						Some(line) => format!("{}:{line}", relative.display()),
+						None => relative.display().to_string(),
+					})
+				}
+
+				SourceFormat::Absolute => {
+					let path = resolve_source_path(file).unwrap_or_else(|| std::path::PathBuf::from(file));
+
+					Some(match line {
+						Some(line) => format!("{}:{line}", path.display()),
+						None => path.display().to_string(),
+					})
+				}
+			};
+
+			if let Some(source) = source {
+				prefix.push(format!("{bold}{source}{reset}:"));
 			}
+		}
+
+		// ====================================================
+		// 5. EVENT FIELDS
+		// ====================================================
+
+		if !prefix.is_empty() {
+			write!(writer, "{} ", prefix.join(" "))?;
 		}
 
 		let mut fields = EventFieldFormatter {

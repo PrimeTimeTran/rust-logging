@@ -15,6 +15,10 @@ use logger::source_formatter::*;
 //  7. APPLICATION ENTRY POINT
 // ============================================================
 
+// cargo run
+// cargo run -q
+// cargo run --example basic
+
 fn main() {
 	init_tracing();
 

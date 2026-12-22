@@ -7,7 +7,7 @@ pub struct FormatConfig {
 	pub colors: bool,
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TimestampFormat {
 	None,
 	Time,       // 21:30:37
@@ -16,22 +16,23 @@ pub enum TimestampFormat {
 	UnixMillis, // Unix timestamp in milliseconds
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LevelFormat {
 	None,
-	Short,    // I, W, E, D, T
-	Standard, // INFO, WARN, ERROR
+	Compact,  // T, D, I, W, E
+	Icon,     // ·, ◆, ●, ▲, ✖
+	Standard, // TRACE, DEBUG, INFO, WARN, ERROR
 	Padded,   //  INFO,  WARN
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TargetFormat {
 	None,
 	Short, // logger
 	Full,  // logger::_demo_span
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SourceFormat {
 	None,
 	File,     // _demo_span.rs
@@ -54,7 +55,17 @@ impl FormatConfig {
 	pub fn compact() -> Self {
 		Self {
 			timestamp: TimestampFormat::Time,
-			level: LevelFormat::Short,
+			level: LevelFormat::Compact,
+			target: TargetFormat::None,
+			source: SourceFormat::FileLine,
+			colors: true,
+		}
+	}
+
+	pub fn icon() -> Self {
+		Self {
+			timestamp: TimestampFormat::Time,
+			level: LevelFormat::Icon,
 			target: TargetFormat::None,
 			source: SourceFormat::FileLine,
 			colors: true,
@@ -67,7 +78,7 @@ impl FormatConfig {
 			level: LevelFormat::Standard,
 			target: TargetFormat::Short,
 			source: SourceFormat::None,
-			colors: false,
+			colors: true,
 		}
 	}
 
@@ -77,7 +88,7 @@ impl FormatConfig {
 			level: LevelFormat::Standard,
 			target: TargetFormat::None,
 			source: SourceFormat::None,
-			colors: false,
+			colors: true,
 		}
 	}
 }
