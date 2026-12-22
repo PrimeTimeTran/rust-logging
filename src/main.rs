@@ -17,7 +17,7 @@ use logger::source_formatter::*;
 // ============================================================
 
 fn main() -> io::Result<()> {
-	init_tracing();
+	let recorder = init_tracing();
 
 	tracing::info!("Starting demonstration");
 
@@ -32,5 +32,5 @@ fn main() -> io::Result<()> {
 	demo_spans();
 
 	tracing::info!("Demonstration completed");
-	demo_io()
+	demo_io(recorder)
 }

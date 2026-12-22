@@ -1,6 +1,7 @@
 use crate::colors::*;
 use crate::section_header::SectionHeader;
 
+#[tracing::instrument]
 pub fn demo_tracing() {
 	SectionHeader::new("TRACING")
 		.corners("LOGGING", "[03]")
