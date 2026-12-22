@@ -1,5 +1,4 @@
 #![allow(warnings)]
-
 #![warn(unused)]
 
 pub mod _demo_colors;
@@ -11,8 +10,10 @@ pub mod _demo_tracing;
 pub mod browse_keys;
 pub mod browser;
 pub mod colors;
-pub mod init;
+pub mod format;
 pub mod r#function;
+pub mod init;
+pub mod preset;
 pub mod recorder;
 pub mod repl;
 pub mod section_header;

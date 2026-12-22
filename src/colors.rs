@@ -17,6 +17,8 @@ pub const BLUE: &str = "\x1b[34m";
 pub const MAGENTA: &str = "\x1b[35m";
 pub const CYAN: &str = "\x1b[36m";
 pub const WHITE: &str = "\x1b[37m";
+pub const ORANGE: &str = "\x1b[38;5;208m";
+pub const BROWN: &str = "\x1b[38;5;130m";
 
 // Semantic colors
 pub const FOCUS: &str = CYAN;
@@ -26,3 +28,21 @@ pub const WARNING: &str = YELLOW;
 pub const ERROR: &str = RED;
 pub const TRACE: &str = MAGENTA;
 pub const DEBUG: &str = CYAN;
+
+pub const GUARD: &str = BROWN;
+pub const SUPPORT: &str = ORANGE;
+
+pub struct ColorConfig {
+	pub timestamp: &'static str,
+	pub level_trace: &'static str,
+	pub level_debug: &'static str,
+	pub level_info: &'static str,
+	pub level_warn: &'static str,
+	pub level_error: &'static str,
+	pub target: &'static str,
+	pub source: &'static str,
+	pub marker: &'static str,
+	pub guard: &'static str,
+	pub support: &'static str,
+	pub focus: &'static str,
+}

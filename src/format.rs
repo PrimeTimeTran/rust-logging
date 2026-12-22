@@ -1,0 +1,83 @@
+#[derive(Debug, Clone)]
+pub struct FormatConfig {
+	pub timestamp: TimestampFormat,
+	pub level: LevelFormat,
+	pub target: TargetFormat,
+	pub source: SourceFormat,
+	pub colors: bool,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub enum TimestampFormat {
+	None,
+	Time,       // 21:30:37
+	DateTime,   // 2026-12-21 21:30:37
+	Iso8601,    // 2026-12-21T21:30:37.348913
+	UnixMillis, // Unix timestamp in milliseconds
+}
+
+#[derive(Debug, Clone, Copy)]
+pub enum LevelFormat {
+	None,
+	Short,    // I, W, E, D, T
+	Standard, // INFO, WARN, ERROR
+	Padded,   //  INFO,  WARN
+}
+
+#[derive(Debug, Clone, Copy)]
+pub enum TargetFormat {
+	None,
+	Short, // logger
+	Full,  // logger::_demo_span
+}
+
+#[derive(Debug, Clone, Copy)]
+pub enum SourceFormat {
+	None,
+	File,     // _demo_span.rs
+	FileLine, // _demo_span.rs:55
+	Relative, // crates/logger/src/_demo_span.rs:55
+	Absolute, // /Users/.../crates/logger/src/_demo_span.rs:55
+}
+
+impl FormatConfig {
+	pub fn development() -> Self {
+		Self {
+			timestamp: TimestampFormat::Iso8601,
+			level: LevelFormat::Padded,
+			target: TargetFormat::Full,
+			source: SourceFormat::Absolute,
+			colors: true,
+		}
+	}
+
+	pub fn compact() -> Self {
+		Self {
+			timestamp: TimestampFormat::Time,
+			level: LevelFormat::Short,
+			target: TargetFormat::None,
+			source: SourceFormat::FileLine,
+			colors: true,
+		}
+	}
+
+	pub fn production() -> Self {
+		Self {
+			timestamp: TimestampFormat::Iso8601,
+			level: LevelFormat::Standard,
+			target: TargetFormat::Short,
+			source: SourceFormat::None,
+			colors: false,
+		}
+	}
+
+	pub fn minimal() -> Self {
+		Self {
+			timestamp: TimestampFormat::None,
+			level: LevelFormat::Standard,
+			target: TargetFormat::None,
+			source: SourceFormat::None,
+			colors: false,
+		}
+	}
+}
